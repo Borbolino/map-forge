@@ -3,7 +3,7 @@
 import { drawGlyphs } from './glyphs.js';
 import { drawDeco, drawPaper } from './deco.js';
 
-export async function exportPNG({ maplibregl, map, style, s, t, cssW, cssH, longSide, onStatus }) {
+export async function exportPNG({ maplibregl, map, style, s, t, cssW, cssH, longSide, onStatus, territories = [] }) {
   const R = longSide / Math.max(cssW, cssH);
   const W = Math.round(cssW * R), H = Math.round(cssH * R);
   const max = map.painter?.context?.gl?.getParameter?.(0x0d33) || 8192; // MAX_TEXTURE_SIZE
@@ -55,7 +55,7 @@ export async function exportPNG({ maplibregl, map, style, s, t, cssW, cssH, long
     g.filter = 'none';
     g.save();
     g.scale(R, R);
-    drawDeco(g, cssW, cssH, s, t);
+    drawDeco(g, cssW, cssH, s, t, territories);
     g.restore();
     drawPaper(g, W, H, R, s, t);
 

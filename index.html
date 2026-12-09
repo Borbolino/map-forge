@@ -32,6 +32,38 @@
         <label><input type="radio" name="outside" value="show" /> Show the surroundings</label>
       </section>
 
+      <section id="territories">
+        <h2>Territories</h2>
+        <div class="tools">
+          <button type="button" data-tool="pan" title="Move the map">✋ Move</button>
+          <button type="button" data-tool="paint" title="Draw a loop to add land to the selected territory">✏️ Paint</button>
+          <button type="button" data-tool="erase" title="Draw a loop to remove land from territories">🧽 Erase</button>
+          <button type="button" id="terr-undo" title="Undo (Ctrl+Z)">↶</button>
+        </div>
+        <p id="tool-hint" class="muted"></p>
+        <ul id="terr-list"></ul>
+        <div class="terr-actions">
+          <button type="button" id="terr-add">+ New territory</button>
+          <button type="button" id="terr-clear">Clear all</button>
+        </div>
+        <div class="terr-real">
+          <span>Start from real subdivisions</span>
+          <div>
+            <select id="terr-level" aria-label="Subdivision level">
+              <option value="ADM1">States / provinces</option>
+              <option value="ADM2">Counties / districts</option>
+              <option value="ADM3">Municipalities (where available)</option>
+            </select>
+            <button type="button" id="terr-real">Import</button>
+          </div>
+        </div>
+        <div class="terr-actions">
+          <button type="button" id="terr-export">Save GeoJSON</button>
+          <label class="button">Load GeoJSON<input type="file" id="terr-import" accept=".geojson,.json,application/geo+json" hidden /></label>
+        </div>
+        <p id="terr-status" class="muted"></p>
+      </section>
+
       <div id="controls"></div>
 
       <div class="actions">
@@ -55,6 +87,7 @@
         </div>
         <canvas id="deco"></canvas>
         <canvas id="paper"></canvas>
+        <canvas id="sketch"></canvas>
         <div id="busy" hidden>Inking…</div>
       </div>
     </main>

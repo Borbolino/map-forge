@@ -10,7 +10,7 @@ export function frameWidth(s) {
 }
 
 /** Draws decorations in CSS px (ctx already scaled). */
-export function drawDeco(g, w, h, s, t) {
+export function drawDeco(g, w, h, s, t, territories = []) {
   const fw = frameWidth(s);
   const inner = { x: fw, y: fw, w: w - 2 * fw, h: h - 2 * fw };
   g.save();
@@ -18,7 +18,7 @@ export function drawDeco(g, w, h, s, t) {
   g.lineJoin = 'round';
 
   if (s.grid !== 'none') drawGrid(g, inner, s, t);
-  if (s.legend) drawLegend(g, inner, s, t);
+  if (s.legend) drawLegend(g, inner, s, t, territories);
   if (s.compass !== 'none') drawCompass(g, inner, s, t);
 
   // Attribution (required by the data licences), small, bottom right inside the map.
@@ -178,12 +178,21 @@ function drawCompass(g, r, s, t) {
   g.restore();
 }
 
-function drawLegend(g, r, s, t) {
-  const rows = BIOMES.filter((b) => (b.key !== 'mountain' && b.key !== 'peak') || s.mountainZone);
-  const lh = 16, pad = 10, sw = 18;
+function drawLegend(g, r, s, t, territories) {
+  const biomes = BIOMES.filter((b) => (b.key !== 'mountain' && b.key !== 'peak') || s.mountainZone)
+    .map((b) => ({ label: b.label, color: t[b.key] }));
+  const MAX_T = 12;
+  const terr = territories.slice(0, MAX_T).map((x) => ({ label: x.name, color: x.color, alpha: s.terrOpacity }));
+  if (territories.length > MAX_T) terr.push({ label: `+ ${territories.length - MAX_T} more`, color: null });
+  const groups = [['Biomes', biomes], ...(terr.length ? [['Territories', terr]] : [])];
+
+  const lh = 16, pad = 10, sw = 18, head = 20;
   g.font = '12px Georgia, serif';
-  const tw = Math.max(...rows.map((b) => g.measureText(b.label).width));
-  const bw = pad * 2 + sw + 8 + tw, bh = pad * 2 + 18 + rows.length * lh;
+  const tw = Math.max(...groups.flatMap(([, rows]) => rows.map((b) => g.measureText(b.label).width)), 60);
+  const colW = pad * 2 + sw + 8 + tw;
+  const colH = (rows) => pad * 2 + head + rows.length * lh;
+  const bh = Math.max(...groups.map(([, rows]) => colH(rows)));
+  const bw = colW * groups.length;
   const x = r.x + 14, y = r.y + r.h - bh - 20;
   g.fillStyle = t.paper;
   g.globalAlpha = 0.92;
@@ -193,20 +202,29 @@ function drawLegend(g, r, s, t) {
   g.lineWidth = 1.2;
   g.strokeRect(x, y, bw, bh);
   g.strokeRect(x + 3, y + 3, bw - 6, bh - 6);
-  g.fillStyle = t.ink;
-  g.font = 'bold 12px Georgia, serif';
   g.textBaseline = 'middle';
   g.textAlign = 'left';
-  g.fillText('Biomes', x + pad, y + pad + 6);
-  g.font = '12px Georgia, serif';
-  rows.forEach((b, i) => {
-    const yy = y + pad + 18 + i * lh;
-    g.fillStyle = t[b.key];
-    g.fillRect(x + pad, yy + 2, sw, lh - 5);
-    g.lineWidth = 0.8;
-    g.strokeRect(x + pad, yy + 2, sw, lh - 5);
+  groups.forEach(([title, rows], gi) => {
+    const x0 = x + gi * colW;
     g.fillStyle = t.ink;
-    g.fillText(b.label, x + pad + sw + 8, yy + lh / 2);
+    g.font = 'bold 12px Georgia, serif';
+    g.fillText(title, x0 + pad, y + pad + 6);
+    g.font = '12px Georgia, serif';
+    rows.forEach((b, i) => {
+      const yy = y + pad + head + i * lh;
+      if (b.color) {
+        g.fillStyle = t.paper;
+        g.fillRect(x0 + pad, yy + 2, sw, lh - 5);
+        g.globalAlpha = b.alpha ?? 1;
+        g.fillStyle = b.color;
+        g.fillRect(x0 + pad, yy + 2, sw, lh - 5);
+        g.globalAlpha = 1;
+        g.lineWidth = 0.8;
+        g.strokeRect(x0 + pad, yy + 2, sw, lh - 5);
+      }
+      g.fillStyle = t.ink;
+      g.fillText(b.label, x0 + pad + sw + 8, yy + lh / 2);
+    });
   });
 }
 

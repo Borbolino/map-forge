@@ -6,6 +6,7 @@ export async function searchPlaces(query, signal) {
   url.searchParams.set('limit', '6');
   url.searchParams.set('polygon_geojson', '1');
   url.searchParams.set('polygon_threshold', '0.001');
+  url.searchParams.set('addressdetails', '1');
   const res = await fetch(url, { signal });
   if (!res.ok) throw new Error(`Search failed (${res.status})`);
   const results = await res.json();
@@ -17,6 +18,7 @@ export async function searchPlaces(query, signal) {
       kind: r.addresstype || r.type,
       bbox: [west, south, east, north],
       geojson: r.geojson,
+      country: r.address?.country_code || null,
     };
   });
 }
