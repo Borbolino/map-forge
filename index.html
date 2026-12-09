@@ -33,12 +33,22 @@
       </section>
 
       <section id="territories">
+        <h2>Land</h2>
+        <div class="tools">
+          <button type="button" data-tool="raise" title="Draw a loop to create land">⛰ Raise land</button>
+          <button type="button" data-tool="sink" title="Draw a loop to turn land into sea">🌊 Sink land</button>
+          <button type="button" class="undo" title="Undo (Ctrl+Z)">↶</button>
+        </div>
+        <div class="terr-real"><span>New land biome</span><div><select id="land-biome" aria-label="New land biome"></select><button type="button" id="land-clear">Reset land</button></div></div>
+        <p id="land-hint" class="muted"></p>
+      </section>
+      <section id="territories-panel" class="territories">
         <h2>Territories</h2>
         <div class="tools">
           <button type="button" data-tool="pan" title="Move the map">✋ Move</button>
           <button type="button" data-tool="paint" title="Draw a loop to add land to the selected territory">✏️ Paint</button>
           <button type="button" data-tool="erase" title="Draw a loop to remove land from territories">🧽 Erase</button>
-          <button type="button" id="terr-undo" title="Undo (Ctrl+Z)">↶</button>
+          <button type="button" id="terr-undo" class="undo" title="Undo (Ctrl+Z)">↶</button>
         </div>
         <p id="tool-hint" class="muted"></p>
         <ul id="terr-list"></ul>

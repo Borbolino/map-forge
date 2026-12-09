@@ -2,6 +2,7 @@
 // from real administrative subdivisions (geoBoundaries), then edited like any other.
 import polygonClipping from 'https://esm.sh/polygon-clipping@0.15.7';
 import { iso3 } from './iso.js';
+import { union, difference, closeRing } from './geom.js';
 
 export const PALETTE = [
   '#c0504d', '#4f81bd', '#9bbb59', '#8064a2', '#f79646', '#4bacc6',
@@ -11,7 +12,8 @@ export const PALETTE = [
 const STORE = 'mapforge.territories';
 
 export class Territories {
-  constructor(onChange) {
+  constructor(journal, onChange) {
+    this.journal = journal;
     this.onChange = onChange; // (what: 'geometry' | 'meta') => void
     this.list = [];
     this.activeId = null;
@@ -36,14 +38,31 @@ export class Territories {
   snapshot() {
     this.history.push(JSON.stringify({ list: this.list, activeId: this.activeId }));
     if (this.history.length > 40) this.history.shift();
+    this.journal.push(this);
   }
 
-  undo() {
+  /** Restores the last snapshot. Returns false when there is nothing to undo. */
+  undo(notify = true) {
     const prev = this.history.pop();
-    if (!prev) return;
+    if (!prev) return false;
     const p = JSON.parse(prev);
     this.list = p.list;
     this.activeId = p.activeId;
+    if (notify) this.changed('geometry');
+    return true;
+  }
+
+  /** Runs a geometry edit as one undo step; a failed edit leaves everything as it was. */
+  edit(fn) {
+    this.snapshot();
+    try {
+      fn();
+    } catch (e) {
+      console.warn('territory edit failed', e);
+      this.undo(false);
+      this.journal.drop(this);
+      return;
+    }
     this.changed('geometry');
   }
 
@@ -90,37 +109,21 @@ export class Territories {
 
   /** Lasso polygon ([[lng,lat],...]) added to the active territory. */
   paint(ring, exclusive) {
-    let t = this.active();
-    if (!t) {
-      this.add();
-      t = this.active();
-      this.history.pop(); // the paint below is the undo step
-    }
-    this.snapshot();
+    if (!this.active()) this.add();
+    const t = this.active();
     const poly = [closeRing(ring)];
-    try {
-      t.geom = t.geom.length ? polygonClipping.union(t.geom, poly) : polygonClipping.union(poly);
-      if (exclusive) for (const o of this.list) if (o !== t && o.geom.length) o.geom = polygonClipping.difference(o.geom, poly);
-    } catch (e) {
-      console.warn('paint failed', e);
-      this.history.pop();
-      return;
-    }
-    this.changed('geometry');
+    this.edit(() => {
+      t.geom = union(t.geom, poly);
+      if (exclusive) for (const o of this.list) if (o !== t) o.geom = difference(o.geom, poly);
+    });
   }
 
   /** Lasso polygon removed from every visible territory. */
   erase(ring) {
-    this.snapshot();
     const poly = [closeRing(ring)];
-    try {
-      for (const t of this.list) if (t.visible && t.geom.length) t.geom = polygonClipping.difference(t.geom, poly);
-    } catch (e) {
-      console.warn('erase failed', e);
-      this.history.pop();
-      return;
-    }
-    this.changed('geometry');
+    this.edit(() => {
+      for (const t of this.list) if (t.visible) t.geom = difference(t.geom, poly);
+    });
   }
 
   /** GeoJSON for the map, one feature per territory. */
@@ -169,13 +172,6 @@ export class Territories {
     this.activeId = this.list[0]?.id ?? null;
     this.changed('geometry');
   }
-}
-
-function closeRing(ring) {
-  const r = ring.slice();
-  const [a, b] = [r[0], r[r.length - 1]];
-  if (a[0] !== b[0] || a[1] !== b[1]) r.push(a);
-  return r;
 }
 
 function mix(a, b, k) {

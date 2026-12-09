@@ -91,8 +91,8 @@ footer a { color: var(--muted); }
   pointer-events: none;
 }
 
-#territories { border-top: 1px solid var(--line); padding: 10px 0 4px; margin-top: 10px; }
-#territories h2 { margin: 0 0 8px; font-size: 15px; color: var(--accent); letter-spacing: 0.03em; }
+#territories, .territories { border-top: 1px solid var(--line); padding: 10px 0 4px; margin-top: 10px; }
+#territories h2, .territories h2 { margin: 0 0 8px; font-size: 15px; color: var(--accent); letter-spacing: 0.03em; }
 .tools { display: flex; gap: 4px; }
 .tools button { flex: 1; padding: 6px 4px; }
 .tools button#terr-undo { flex: none; width: 36px; }
