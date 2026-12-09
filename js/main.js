@@ -486,3 +486,4 @@ $('#terr-real').addEventListener('click', async () => {
 
 renderTerritoryList();
 setTool('pan');
+window.__appReady = true;
