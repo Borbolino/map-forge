@@ -105,6 +105,22 @@
     </svg>
 
     <script src="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.js"></script>
+    <!-- If the app fails to start (e.g. a stale cached file), say so instead of failing silently. -->
+    <script>
+      (function () {
+        function fail(msg) {
+          if (window.__appReady || document.getElementById('load-error')) return;
+          var d = document.createElement('div');
+          d.id = 'load-error';
+          d.innerHTML = '<b>Map Forge did not load correctly.</b> Try a hard refresh (Ctrl+Shift+R, or Cmd+Shift+R on Mac).' +
+            (msg ? '<small>' + String(msg).replace(/[<>&]/g, '') + '</small>' : '');
+          document.body.appendChild(d);
+        }
+        window.addEventListener('error', function (e) { fail(e.message || (e.target && e.target.src && 'Could not load ' + e.target.src)); }, true);
+        window.addEventListener('unhandledrejection', function (e) { fail(e.reason && e.reason.message); });
+        window.addEventListener('load', function () { setTimeout(function () { if (!window.__appReady) fail('The app did not start.'); }, 15000); });
+      })();
+    </script>
     <script type="module" src="js/main.js"></script>
   </body>
 </html>

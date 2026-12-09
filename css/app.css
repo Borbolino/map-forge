@@ -113,6 +113,22 @@ label.button:hover { border-color: var(--accent); }
 .terr-real select { flex: 1; min-width: 0; }
 #sketch { pointer-events: none; }
 
+#load-error {
+  position: fixed;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10;
+  max-width: 560px;
+  background: #7a2a1c;
+  color: #fff;
+  padding: 10px 14px;
+  border-radius: 8px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+  font-size: 14px;
+}
+#load-error small { display: block; opacity: 0.8; margin-top: 4px; }
+
 @media (max-width: 760px) {
   body { flex-direction: column-reverse; overflow: auto; }
   #sidebar { width: 100%; height: auto; }

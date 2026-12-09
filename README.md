@@ -79,6 +79,13 @@ python3 -m http.server 8000
 # open http://localhost:8000
 ```
 
+## Deploy
+
+Pushing to `main` runs `.github/workflows/deploy.yml`, which publishes the site to GitHub Pages.
+It runs `tools/stamp.sh` first, adding `?v=<commit>` to every script and stylesheet URL, so
+browsers never mix freshly deployed files with older cached ones (GitHub Pages caches files for
+10 minutes). The source files stay unstamped; nothing to do by hand.
+
 ## Ideas for next steps
 
 - Export a Tiled/Godot tilemap (biome id per cell) and a heightmap PNG.
