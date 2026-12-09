@@ -25,6 +25,15 @@ It is a static site: no build step, no API keys.
 - **Ink effects**: hand-drawn wobble, paper grain and stains, aged edges, coastline ripples.
 - **Game overlays**: hex or square grid (cell size and opacity), compass rose, decorative frame,
   biome legend. No place names, by design: the world is yours to name.
+- **Territories (kingdoms, factions, provinces)**: colour parts of the map.
+  - *Paint*: hold the mouse and draw a loop; the inside joins the selected territory (and, by
+    default, is taken from the others so territories never overlap). *Erase* removes what you
+    loop around. Undo with ↶ or Ctrl+Z.
+  - *Start from real subdivisions*: imports states/provinces or counties/districts for the
+    country under the map (clipped to the isolated region) and colours them so neighbours differ.
+    They are normal territories afterwards: recolour, rename, repaint, hide or delete them.
+  - Territories are tinted under the water, with a glowing, dashed or solid border; they appear
+    in the legend, and can be saved/loaded as GeoJSON (handy for game engines).
 - **Optional real features**: rivers, country/region borders (as kingdom borders), major roads
   as dashed trails.
 - **PNG export** up to 8192 px, matching the preview exactly.
@@ -36,6 +45,7 @@ It is a static site: no build step, no API keys.
 | Biomes | [Impact Observatory / Esri 10 m Land Use/Land Cover](https://livingatlas.arcgis.com/landcover/) (2024), raw class codes from its public ImageServer | CC BY 4.0 |
 | Elevation | [AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) (Terrarium) | various, see link |
 | Coastlines, lakes, rivers, borders, roads | [OpenStreetMap](https://www.openstreetmap.org/copyright) via [OpenFreeMap](https://openfreemap.org) vector tiles | ODbL |
+| Real subdivisions | [geoBoundaries](https://www.geoboundaries.org) (gbOpen, simplified) | CC BY 4.0 / open, per country (shown on import) |
 | Search and region outlines | [Nominatim](https://nominatim.org) (≤1 request/s: searches only on submit) | ODbL |
 
 OpenStreetMap's own land-cover data only appears when zoomed in close, so it cannot separate
@@ -53,6 +63,10 @@ The attribution line is drawn on every map and export.
 - `js/glyphs.js` places symbols on a world-anchored, seeded jittered grid. It samples the same
   biome tiles and the DEM, and rasterises the rendered water/region polygons into masks so
   symbols never land in the sea.
+- `js/territories.js` keeps territories as MultiPolygons and edits them with
+  [polygon-clipping](https://github.com/mfogel/polygon-clipping) (union for paint, difference for
+  erase and for exclusive painting). Imported subdivisions are coloured with a greedy graph
+  colouring over neighbouring areas.
 - `js/deco.js` draws the frame, compass, grid, legend and paper texture; `js/export.js` renders
   a hidden copy of the map at a higher pixel ratio and composites everything with the same code.
 

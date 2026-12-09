@@ -15,7 +15,7 @@ function rgba(hex, a) {
   return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
 }
 
-export function buildStyle(t, themeId, s, region) {
+export function buildStyle(t, themeId, s, region, territories) {
   const E = elevationBands(s);
   const layers = [
     { id: 'bg', type: 'background', paint: { 'background-color': t.grassland } },
@@ -60,6 +60,38 @@ export function buildStyle(t, themeId, s, region) {
         'hillshade-illumination-direction': 315,
       },
     });
+  }
+
+  // Territories sit under the water, so seas and lakes stay clean.
+  if (territories) {
+    layers.push({
+      id: 'terr-fill',
+      type: 'fill',
+      source: 'territories',
+      paint: { 'fill-color': ['get', 'color'], 'fill-opacity': s.terrOpacity },
+    });
+    if (s.terrBorder === 'glow') {
+      layers.push({
+        id: 'terr-glow',
+        type: 'line',
+        source: 'territories',
+        layout: { 'line-join': 'round' },
+        paint: { 'line-color': ['get', 'color'], 'line-width': 8, 'line-offset': 4, 'line-blur': 3, 'line-opacity': 0.75 },
+      });
+    }
+    if (s.terrBorder !== 'none') {
+      layers.push({
+        id: 'terr-edge',
+        type: 'line',
+        source: 'territories',
+        layout: { 'line-join': 'round', 'line-cap': 'round' },
+        paint: {
+          'line-color': ['get', 'edge'],
+          'line-width': 1.4,
+          ...(s.terrBorder === 'solid' ? {} : { 'line-dasharray': [3, 2] }),
+        },
+      });
+    }
   }
 
   const notTunnel = ['!=', ['get', 'brunnel'], 'tunnel'];
@@ -138,6 +170,7 @@ export function buildStyle(t, themeId, s, region) {
   const sources = {
     [OMT]: { type: 'vector', url: 'https://tiles.openfreemap.org/planet' },
     dem: { type: 'raster-dem', tiles: [DEM_URL], encoding: 'terrarium', tileSize: 256, maxzoom: 12 },
+    ...(territories ? { territories: { type: 'geojson', data: territories } } : {}),
     biomes: { type: 'raster', tiles: [`biome://${themeId}/${s.merge}/{z}/{x}/{y}`], tileSize: 256, maxzoom: LC_MAX_ZOOM },
   };
 

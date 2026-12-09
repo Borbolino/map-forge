@@ -91,6 +91,28 @@ footer a { color: var(--muted); }
   pointer-events: none;
 }
 
+#territories { border-top: 1px solid var(--line); padding: 10px 0 4px; margin-top: 10px; }
+#territories h2 { margin: 0 0 8px; font-size: 15px; color: var(--accent); letter-spacing: 0.03em; }
+.tools { display: flex; gap: 4px; }
+.tools button { flex: 1; padding: 6px 4px; }
+.tools button#terr-undo { flex: none; width: 36px; }
+.tools button.on { background: var(--accent); color: #1d1a17; border-color: var(--accent); }
+#tool-hint { min-height: 30px; margin: 6px 0; }
+#terr-list { list-style: none; margin: 0 0 8px; padding: 0; max-height: 260px; overflow-y: auto; }
+#terr-list li { display: flex; gap: 4px; align-items: center; padding: 3px; border-radius: 6px; border: 1px solid transparent; cursor: pointer; }
+#terr-list li.active { border-color: var(--accent); background: #2f2924; }
+#terr-list input[type='color'] { width: 30px; height: 26px; padding: 1px; flex: none; cursor: pointer; }
+#terr-list input[type='text'] { flex: 1; min-width: 0; padding: 4px 6px; }
+#terr-list button { padding: 2px 6px; flex: none; }
+.terr-actions { display: flex; gap: 6px; margin: 6px 0; }
+.terr-actions > * { flex: 1; text-align: center; }
+label.button { font-size: 13px; background: #1b1815; border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; cursor: pointer; }
+label.button:hover { border-color: var(--accent); }
+.terr-real { margin: 8px 0; display: flex; flex-direction: column; gap: 4px; }
+.terr-real > div { display: flex; gap: 6px; }
+.terr-real select { flex: 1; min-width: 0; }
+#sketch { pointer-events: none; }
+
 @media (max-width: 760px) {
   body { flex-direction: column-reverse; overflow: auto; }
   #sidebar { width: 100%; height: auto; }

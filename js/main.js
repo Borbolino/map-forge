@@ -6,6 +6,7 @@ import { drawDeco, drawPaper } from './deco.js';
 import { exportPNG, setWobble } from './export.js';
 import { searchPlaces, outsideOf } from './geocode.js';
 import { viewOf } from './geo.js';
+import { Territories, attachLasso, countryAt, fetchSubdivisions } from './territories.js';
 
 const maplibregl = window.maplibregl;
 registerBiomeProtocol(maplibregl);
@@ -39,6 +40,9 @@ const DEFAULTS = {
   gridSize: 48,
   gridOpacity: 0.35,
   legend: false,
+  terrOpacity: 0.4,
+  terrBorder: 'glow',
+  terrExclusive: true,
   aspect: '4:3',
   longSide: 4096,
 };
@@ -74,6 +78,11 @@ const CONTROLS = [
   { key: 'borders', label: 'Borders (kingdoms)', type: 'select', options: [['none', 'None'], ['countries', 'Countries'], ['regions', 'Countries + regions']] },
   { key: 'trails', label: 'Major roads as trails', type: 'check' },
 
+  { section: 'Territory style' },
+  { key: 'terrOpacity', label: 'Territory colour strength', type: 'range', min: 0.05, max: 0.9, step: 0.05 },
+  { key: 'terrBorder', label: 'Territory borders', type: 'select', options: [['glow', 'Glowing band'], ['dashed', 'Dashed line'], ['solid', 'Solid line'], ['none', 'None']] },
+  { key: 'terrExclusive', label: 'Painting takes land from other territories', type: 'check' },
+
   { section: 'Decoration' },
   { key: 'frame', label: 'Frame', type: 'check' },
   { key: 'compass', label: 'Compass rose', type: 'select', options: [['none', 'None'], ['tl', 'Top left'], ['tr', 'Top right'], ['bl', 'Bottom left'], ['br', 'Bottom right']] },
@@ -87,7 +96,7 @@ const CONTROLS = [
   { key: 'longSide', label: 'Size (long side)', type: 'select', options: [[2048, '2048 px'], [4096, '4096 px'], [6144, '6144 px'], [8192, '8192 px']] },
 ];
 
-const STYLE_KEYS = new Set(['theme', 'merge', 'crisp', 'mountainZone', 'elevScale', 'relief', 'rivers', 'ripples', 'borders', 'trails', 'outside']);
+const STYLE_KEYS = new Set(['theme', 'merge', 'crisp', 'mountainZone', 'elevScale', 'relief', 'rivers', 'ripples', 'borders', 'trails', 'outside', 'terrOpacity', 'terrBorder']);
 
 const saved = JSON.parse(localStorage.getItem('mapforge.settings') || '{}');
 const s = { ...DEFAULTS, ...saved };
@@ -99,7 +108,9 @@ const save = () => {
   try { localStorage.setItem('mapforge.region', JSON.stringify(region)); } catch { /* too big: not kept */ }
 };
 const theme = () => THEMES[s.theme] || THEMES.parchment;
-const style = () => buildStyle(theme(), s.theme, s, region?.outside);
+const terr = new Territories((what) => onTerritoriesChanged(what));
+const shownTerritories = () => terr.list.filter((x) => x.visible && x.geom.length);
+const style = () => buildStyle(theme(), s.theme, s, region?.outside, terr.featureCollection());
 
 // ---- Layout ----------------------------------------------------------------------
 const $ = (sel) => document.querySelector(sel);
@@ -115,7 +126,7 @@ function layoutStage() {
   stage.style.width = `${Math.round(w)}px`;
   stage.style.height = `${Math.round(h)}px`;
   const dpr = window.devicePixelRatio || 1;
-  for (const c of [glyphCanvas, decoCanvas, paperCanvas]) {
+  for (const c of [glyphCanvas, decoCanvas, paperCanvas, $('#sketch')]) {
     c.width = Math.round(w * dpr);
     c.height = Math.round(h * dpr);
   }
@@ -173,7 +184,7 @@ function redrawStatic() {
   d.setTransform(1, 0, 0, 1, 0, 0);
   d.clearRect(0, 0, decoCanvas.width, decoCanvas.height);
   d.scale(dpr, dpr);
-  drawDeco(d, w, h, s, theme());
+  drawDeco(d, w, h, s, theme(), shownTerritories());
   const p = paperCanvas.getContext('2d');
   p.clearRect(0, 0, paperCanvas.width, paperCanvas.height);
   p.fillStyle = '#fff';
@@ -295,7 +306,7 @@ $('#search').addEventListener('submit', async (e) => {
 function pickPlace(p) {
   results.innerHTML = '';
   const outside = outsideOf(p.geojson);
-  region = outside ? { name: p.name, outside } : null;
+  region = outside ? { name: p.name, outside, inside: p.geojson, country: p.country } : null;
   renderRegion();
   const [w, so, e, n] = p.bbox;
   map.fitBounds([[w, so], [e, n]], { padding: 50, duration: 0, maxZoom: 14 });
@@ -328,6 +339,7 @@ $('#export').addEventListener('click', async () => {
       maplibregl, map, style: style(), s, t: theme(),
       cssW: stage.clientWidth, cssH: stage.clientHeight, longSide: s.longSide,
       onStatus: (m) => (status.textContent = m),
+      territories: shownTerritories(),
     });
     status.textContent = 'Saved ✓';
   } catch (err) {
@@ -346,3 +358,131 @@ $('#reset').addEventListener('click', () => {
 
 map.once('load', () => redrawStatic());
 redrawStatic();
+
+// ---- Territories ---------------------------------------------------------------------------
+let tool = 'pan';
+const sketch = $('#sketch');
+
+function onTerritoriesChanged(what) {
+  if (what === 'geometry') map.getSource('territories')?.setData(terr.featureCollection());
+  renderTerritoryList();
+  if (s.legend) redrawStatic();
+}
+
+function setTool(t) {
+  tool = t;
+  for (const b of document.querySelectorAll('[data-tool]')) b.classList.toggle('on', b.dataset.tool === t);
+  const drawing = t !== 'pan';
+  drawing ? map.dragPan.disable() : map.dragPan.enable();
+  drawing ? map.doubleClickZoom.disable() : map.doubleClickZoom.enable();
+  map.getCanvasContainer().style.cursor = drawing ? 'crosshair' : '';
+  $('#tool-hint').textContent = {
+    pan: 'Drag to move the map. Choose Paint to draw territories.',
+    paint: 'Hold the mouse and draw a loop: the inside joins the selected territory. Scroll to zoom. Esc cancels.',
+    erase: 'Draw a loop around what to remove from the territories.',
+  }[t];
+}
+
+function renderTerritoryList() {
+  const ul = $('#terr-list');
+  ul.innerHTML = '';
+  if (!terr.list.length) {
+    ul.innerHTML = '<li class="muted">No territories yet. Add one, or import real subdivisions.</li>';
+  }
+  for (const t of terr.list) {
+    const li = document.createElement('li');
+    li.className = t.id === terr.activeId ? 'active' : '';
+    li.innerHTML = `
+      <input type="color" value="${t.color}" title="Colour">
+      <input type="text" value="${escapeHtml(t.name)}" aria-label="Name">
+      <button type="button" class="eye" title="${t.visible ? 'Hide' : 'Show'}">${t.visible ? '👁' : '◌'}</button>
+      <button type="button" class="del" title="Delete">×</button>`;
+    li.addEventListener('click', (e) => {
+      if (e.target.closest('button,input[type=color]')) return;
+      terr.activeId = t.id;
+      terr.save();
+      renderTerritoryList();
+      if (tool === 'pan') setTool('paint');
+    });
+    const [color, name] = li.querySelectorAll('input');
+    color.addEventListener('input', () => terr.update(t.id, { color: color.value }));
+    name.addEventListener('change', () => terr.update(t.id, { name: name.value.trim() || t.name }));
+    name.addEventListener('focus', () => { terr.activeId = t.id; terr.save(); ul.querySelectorAll('li').forEach((x) => x.classList.toggle('active', x === li)); });
+    li.querySelector('.eye').addEventListener('click', () => terr.update(t.id, { visible: !t.visible }));
+    li.querySelector('.del').addEventListener('click', () => terr.remove(t.id));
+    ul.append(li);
+  }
+}
+
+attachLasso(map, sketch, () => tool, (mode, ring) => {
+  if (mode === 'paint') terr.paint(ring, s.terrExclusive);
+  else terr.erase(ring);
+});
+
+for (const b of document.querySelectorAll('[data-tool]')) b.addEventListener('click', () => setTool(b.dataset.tool));
+$('#terr-undo').addEventListener('click', () => terr.undo());
+window.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key === 'z' && !e.target.closest('input,select,textarea')) {
+    e.preventDefault();
+    terr.undo();
+  }
+});
+$('#terr-add').addEventListener('click', () => { terr.add(); setTool('paint'); });
+$('#terr-clear').addEventListener('click', () => { if (confirm('Delete all territories?')) terr.clear(); });
+
+$('#terr-export').addEventListener('click', () => {
+  const blob = new Blob([JSON.stringify(terr.toGeoJSON())], { type: 'application/geo+json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'territories.geojson';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+});
+$('#terr-import').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  try {
+    terr.load(JSON.parse(await file.text()));
+  } catch (err) {
+    $('#terr-status').textContent = `Could not read that file: ${err.message}`;
+  }
+});
+
+$('#terr-real').addEventListener('click', async () => {
+  const status = $('#terr-status');
+  const btn = $('#terr-real');
+  btn.disabled = true;
+  try {
+    let country = region?.country;
+    if (!country) {
+      status.textContent = 'Finding the country…';
+      const c = map.getCenter();
+      country = await countryAt(c.lng, c.lat);
+      if (!country) throw new Error('No country here: move the map over land.');
+    }
+    const level = $('#terr-level').value;
+    status.textContent = 'Downloading subdivisions…';
+    const b = map.getBounds();
+    const useRegion = region?.inside && s.outside !== 'show';
+    const { features, licence } = await fetchSubdivisions(country, level, {
+      clip: useRegion ? region.inside : null,
+      bbox: [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()],
+    });
+    if (!features.length) throw new Error('No subdivisions found here. Try the other level.');
+    if (terr.list.length && !confirm(`Replace your ${terr.list.length} territories with ${features.length} real subdivisions? (Undo works.)`)) {
+      status.textContent = '';
+      return;
+    }
+    terr.load({ type: 'FeatureCollection', features });
+    status.textContent = `${features.length} subdivisions from geoBoundaries (${licence}).`;
+  } catch (err) {
+    console.error(err);
+    status.textContent = err.message;
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+renderTerritoryList();
+setTool('pan');
