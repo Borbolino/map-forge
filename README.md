@@ -1,0 +1,75 @@
+# Map Forge
+
+Turn real places (cities, provinces, states, countries, islands) into stylised **game maps**
+for tabletop RPGs and video games, then export them as PNG.
+
+Search a place, pick it, and Map Forge redraws it as a hand-inked fantasy map: real biomes become
+clear coloured regions, real mountains become mountain symbols, and everything outside the chosen
+region can turn into sea, so any province becomes an island ready for your campaign.
+
+It is a static site: no build step, no API keys.
+
+## Features
+
+- **Real biomes, clean regions.** Water, forest, grassland, farmland, wetland, barren/desert,
+  snow & ice and settlements come from a global 10 m land-cover map. A majority filter merges them
+  into large, readable areas (*Merge biomes into regions*).
+- **Mountain and peak zones** from real elevation, with an adjustable height threshold, so flat
+  regions can still get hills and mountains.
+- **Hand-drawn symbols** placed on the real terrain: mountains (snow-capped above the peak line),
+  hills, deciduous and conifer trees, marshes, dunes, grass, fields, towns and sea waves.
+  Placement is seeded: the same seed always gives the same map; the 🎲 button rolls a new one.
+- **Isolate a region**: everything outside the chosen place becomes sea (an island) or fades to
+  blank parchment.
+- **Themes**: Parchment, Biome Atlas, Frostlands, Ink & Quill (print-friendly), Ashen Realm.
+- **Ink effects**: hand-drawn wobble, paper grain and stains, aged edges, coastline ripples.
+- **Game overlays**: hex or square grid (cell size and opacity), compass rose, decorative frame,
+  biome legend. No place names, by design: the world is yours to name.
+- **Optional real features**: rivers, country/region borders (as kingdom borders), major roads
+  as dashed trails.
+- **PNG export** up to 8192 px, matching the preview exactly.
+
+## Data sources
+
+| What | Source | Licence |
+| --- | --- | --- |
+| Biomes | [Impact Observatory / Esri 10 m Land Use/Land Cover](https://livingatlas.arcgis.com/landcover/) (2024), raw class codes from its public ImageServer | CC BY 4.0 |
+| Elevation | [AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) (Terrarium) | various, see link |
+| Coastlines, lakes, rivers, borders, roads | [OpenStreetMap](https://www.openstreetmap.org/copyright) via [OpenFreeMap](https://openfreemap.org) vector tiles | ODbL |
+| Search and region outlines | [Nominatim](https://nominatim.org) (≤1 request/s: searches only on submit) | ODbL |
+
+OpenStreetMap's own land-cover data only appears when zoomed in close, so it cannot separate
+biomes at province or country scale; the satellite-derived land-cover map can, at every zoom.
+The attribution line is drawn on every map and export.
+
+## How it works
+
+- `js/landcover.js` registers a `biome://` MapLibre protocol. Each tile is fetched as raw class
+  codes (with a 12 px margin so the filter has no seams), merged with a majority filter, and
+  recoloured with the theme's palette.
+- `js/style.js` builds the MapLibre style: biome raster, mountain/peak zones (`color-relief` on
+  the DEM), hillshade, OSM water with offset ripple lines, rivers, borders, trails and the region
+  mask.
+- `js/glyphs.js` places symbols on a world-anchored, seeded jittered grid. It samples the same
+  biome tiles and the DEM, and rasterises the rendered water/region polygons into masks so
+  symbols never land in the sea.
+- `js/deco.js` draws the frame, compass, grid, legend and paper texture; `js/export.js` renders
+  a hidden copy of the map at a higher pixel ratio and composites everything with the same code.
+
+## Run locally
+
+Any static server works, for example:
+
+```bash
+python3 -m http.server 8000
+# open http://localhost:8000
+```
+
+## Ideas for next steps
+
+- Export a Tiled/Godot tilemap (biome id per cell) and a heightmap PNG.
+- Optional fantasy-name generator for labels.
+- Procedural noise on biome borders and coastlines for a more "invented" feel.
+- Custom theme editor.
+
+Inspired by [KakeyaK/map-art](https://github.com/KakeyaK/map-art), a map-poster tool built on the same open data.

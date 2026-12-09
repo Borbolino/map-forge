@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Map Forge: game maps from real places</title>
+    <meta name="description" content="Turn real cities, provinces, countries and islands into stylised fantasy maps for tabletop RPGs and video games." />
+    <link rel="icon" href="favicon.svg" />
+    <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.css" />
+    <link rel="stylesheet" href="css/app.css" />
+  </head>
+  <body>
+    <aside id="sidebar">
+      <header>
+        <h1>Map Forge</h1>
+        <p>Real places, reforged as game maps.</p>
+      </header>
+
+      <form id="search" autocomplete="off">
+        <input id="q" type="search" placeholder="City, province, country, island…" aria-label="Search a place" />
+        <button type="submit">Search</button>
+      </form>
+      <ul id="results"></ul>
+
+      <section id="region" hidden>
+        <div class="region-head">
+          <span>Region: <b id="region-name"></b></span>
+          <button type="button" id="clear-region" title="Forget this region">×</button>
+        </div>
+        <label><input type="radio" name="outside" value="sea" /> Surround with sea (make it an island)</label>
+        <label><input type="radio" name="outside" value="blank" /> Fade the rest to parchment</label>
+        <label><input type="radio" name="outside" value="show" /> Show the surroundings</label>
+      </section>
+
+      <div id="controls"></div>
+
+      <div class="actions">
+        <button type="button" id="export" class="primary">Export PNG</button>
+        <button type="button" id="reset">Reset</button>
+      </div>
+      <p id="export-status" class="muted"></p>
+      <footer class="muted">
+        Data: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>,
+        <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a>,
+        <a href="https://livingatlas.arcgis.com/landcover/" target="_blank" rel="noopener">Impact Observatory/Esri land cover</a> (CC BY 4.0),
+        <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">AWS Terrain Tiles</a>.
+      </footer>
+    </aside>
+
+    <main id="viewport">
+      <div id="stage">
+        <div id="art">
+          <div id="map"></div>
+          <canvas id="glyphs"></canvas>
+        </div>
+        <canvas id="deco"></canvas>
+        <canvas id="paper"></canvas>
+        <div id="busy" hidden>Inking…</div>
+      </div>
+    </main>
+
+    <!-- Hand-drawn wobble: displaces the map slightly with smooth noise. -->
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <filter id="wobble" x="-5%" y="-5%" width="110%" height="110%" color-interpolation-filters="sRGB">
+        <feTurbulence type="fractalNoise" baseFrequency="0.018" numOctaves="2" seed="1" />
+        <feDisplacementMap in="SourceGraphic" scale="3" xChannelSelector="R" yChannelSelector="G" />
+      </filter>
+      <filter id="wobble-export" x="-5%" y="-5%" width="110%" height="110%" color-interpolation-filters="sRGB">
+        <feTurbulence type="fractalNoise" baseFrequency="0.018" numOctaves="2" seed="1" />
+        <feDisplacementMap in="SourceGraphic" scale="3" xChannelSelector="R" yChannelSelector="G" />
+      </filter>
+    </svg>
+
+    <script src="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.js"></script>
+    <script type="module" src="js/main.js"></script>
+  </body>
+</html>
