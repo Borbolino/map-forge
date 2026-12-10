@@ -25,6 +25,12 @@ It is a static site: no build step, no API keys.
 - **Ink effects**: hand-drawn wobble, paper grain and stains, aged edges, coastline ripples.
 - **Game overlays**: hex or square grid (cell size and opacity), compass rose, decorative frame,
   biome legend. No place names, by design: the world is yours to name.
+- **Shape the world**: *Raise land* draws new land with a chosen biome (grassland, forest,
+  farmland, wetland, desert, snow, mountains, settlement). Where it touches the isolated region
+  it joins it; in the sea it becomes an island, with coastline and ripples. Over existing land it
+  repaints the biome (and its symbols). *Sink land* turns land into sea: lakes, bays, straits.
+  New land works like real land for territories and symbols. Best used with an isolated region:
+  with "Show the surroundings", new land touching real land keeps an ink line at the join.
 - **Territories (kingdoms, factions, provinces)**: colour parts of the map.
   - *Paint*: hold the mouse and draw a loop; the inside joins the selected territory (and, by
     default, is taken from the others so territories never overlap). *Erase* removes what you
@@ -67,6 +73,11 @@ The attribution line is drawn on every map and export.
   [polygon-clipping](https://github.com/mfogel/polygon-clipping) (union for paint, difference for
   erase and for exclusive painting). Imported subdivisions are coloured with a greedy graph
   colouring over neighbouring areas.
+- `js/land.js` keeps raised land per biome and sunk land as MultiPolygons. With an isolated
+  region, the sea mask is `world − ((region ∪ raised) − sunk)`, so coasts follow every edit.
+  Territories are drawn under the real water and again on raised land, where their borders are
+  their outline clipped to the raised land, so no seam shows. One undo stack covers land and
+  territory edits.
 - `js/deco.js` draws the frame, compass, grid, legend and paper texture; `js/export.js` renders
   a hidden copy of the map at a higher pixel ratio and composites everything with the same code.
 

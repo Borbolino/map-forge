@@ -7,6 +7,8 @@ import { exportPNG, setWobble } from './export.js';
 import { searchPlaces, outsideOf } from './geocode.js';
 import { viewOf } from './geo.js';
 import { Territories, attachLasso, countryAt, fetchSubdivisions } from './territories.js';
+import { Land, Journal, LAND_BIOMES } from './land.js';
+import { WORLD, union, difference, intersection, polysOf, orientAll, outlineInside } from './geom.js';
 
 const maplibregl = window.maplibregl;
 registerBiomeProtocol(maplibregl);
@@ -108,9 +110,67 @@ const save = () => {
   try { localStorage.setItem('mapforge.region', JSON.stringify(region)); } catch { /* too big: not kept */ }
 };
 const theme = () => THEMES[s.theme] || THEMES.parchment;
-const terr = new Territories((what) => onTerritoriesChanged(what));
+const journal = new Journal();
+const terr = new Territories(journal, (what) => onTerritoriesChanged(what));
+const land = new Land(journal, () => onLandChanged());
 const shownTerritories = () => terr.list.filter((x) => x.visible && x.geom.length);
-const style = () => buildStyle(theme(), s.theme, s, region?.outside, terr.featureCollection());
+
+// ---- Derived geometry (recomputed only when land, region or territories change) ----------------
+const FC = (features) => ({ type: 'FeatureCollection', features });
+const multi = (coordinates, properties = {}) => ({ type: 'Feature', properties, geometry: { type: 'MultiPolygon', coordinates } });
+const derived = {};
+
+function recomputeLand() {
+  const added = land.allAdded();
+  const isolated = region && s.outside !== 'show';
+  derived.landFill = FC(LAND_BIOMES.filter(([b]) => land.added[b]?.length).map(([b]) => multi(land.added[b], { biome: b })));
+  derived.mask = null;
+  if (isolated) {
+    const inside = polysOf(region.inside);
+    if (!inside.length || land.isEmpty()) {
+      derived.mask = region.outside;
+    } else {
+      // Sea = world − ((region ∪ raised land) − sunk land): raised land joins the region where it touches.
+      try {
+        const effective = difference(union(inside, added), land.sunk);
+        derived.mask = multi(orientAll(difference(WORLD, effective), false));
+      } catch (e) {
+        console.warn('mask failed', e);
+        derived.mask = region.outside;
+      }
+    }
+  }
+  derived.landCoast = !isolated && added.length ? FC([multi(orientAll(added, true))]) : null;
+  derived.sunk = !isolated && land.sunk.length ? FC([multi(orientAll(land.sunk, false))]) : null;
+}
+
+function recomputeTerritories() {
+  const fc = terr.featureCollection();
+  derived.territories = fc;
+  const added = land.allAdded();
+  derived.terrLand = null;
+  derived.terrLandEdges = null;
+  if (!added.length) return;
+  // Territories are drawn under the real water; on raised land they are drawn again above it.
+  // Their borders there are the territory outline clipped to the raised land, so no seam shows.
+  const shown = shownTerritories();
+  const fills = [], edges = [];
+  shown.forEach((t, i) => {
+    const props = fc.features[i].properties;
+    try {
+      const part = intersection(t.geom, added);
+      if (part.length) fills.push(multi(part, props));
+    } catch (e) { console.warn(e); }
+    const lines = outlineInside(t.geom, added);
+    if (lines.length) edges.push({ type: 'Feature', properties: props, geometry: { type: 'MultiLineString', coordinates: lines } });
+  });
+  derived.terrLand = FC(fills);
+  derived.terrLandEdges = FC(edges);
+}
+
+recomputeLand();
+recomputeTerritories();
+const style = () => buildStyle(theme(), s.theme, s, derived);
 
 // ---- Layout ----------------------------------------------------------------------
 const $ = (sel) => document.querySelector(sel);
@@ -217,6 +277,7 @@ function applySettings(changed) {
     layoutStage();
     map.resize();
   }
+  if (changed === 'outside') recomputeLand();
   if (!changed || STYLE_KEYS.has(changed) || changed === 'aspect') map.setStyle(style());
   redrawStatic();
   glyphsDirty = true;
@@ -364,9 +425,20 @@ let tool = 'pan';
 const sketch = $('#sketch');
 
 function onTerritoriesChanged(what) {
-  if (what === 'geometry') map.getSource('territories')?.setData(terr.featureCollection());
+  if (what === 'geometry') {
+    recomputeTerritories();
+    map.setStyle(style());
+  }
   renderTerritoryList();
   if (s.legend) redrawStatic();
+}
+
+function onLandChanged() {
+  recomputeLand();
+  recomputeTerritories();
+  map.setStyle(style());
+  glyphsDirty = true;
+  map.triggerRepaint();
 }
 
 function setTool(t) {
@@ -376,11 +448,15 @@ function setTool(t) {
   drawing ? map.dragPan.disable() : map.dragPan.enable();
   drawing ? map.doubleClickZoom.disable() : map.doubleClickZoom.enable();
   map.getCanvasContainer().style.cursor = drawing ? 'crosshair' : '';
-  $('#tool-hint').textContent = {
-    pan: 'Drag to move the map. Choose Paint to draw territories.',
-    paint: 'Hold the mouse and draw a loop: the inside joins the selected territory. Scroll to zoom. Esc cancels.',
-    erase: 'Draw a loop around what to remove from the territories.',
+  const hints = {
+    pan: ['Drag to move the map. Pick a tool to draw.', ''],
+    raise: ['Hold the mouse and draw a loop: it becomes new land of the chosen biome. Touching land joins it; in the sea it makes an island. Scroll to zoom, Esc cancels.', ''],
+    sink: ['Draw a loop to turn land into sea: bays, lakes, straits. Scroll to zoom, Esc cancels.', ''],
+    paint: ['', 'Hold the mouse and draw a loop: the inside joins the selected territory. Scroll to zoom, Esc cancels.'],
+    erase: ['', 'Draw a loop around what to remove from the territories.'],
   }[t];
+  $('#land-hint').textContent = hints[0];
+  $('#tool-hint').textContent = hints[1];
 }
 
 function renderTerritoryList() {
@@ -416,15 +492,24 @@ function renderTerritoryList() {
 
 attachLasso(map, sketch, () => tool, (mode, ring) => {
   if (mode === 'paint') terr.paint(ring, s.terrExclusive);
-  else terr.erase(ring);
+  else if (mode === 'erase') terr.erase(ring);
+  else if (mode === 'raise') land.raise(ring, $('#land-biome').value);
+  else if (mode === 'sink') land.sink(ring);
 });
 
 for (const b of document.querySelectorAll('[data-tool]')) b.addEventListener('click', () => setTool(b.dataset.tool));
-$('#terr-undo').addEventListener('click', () => terr.undo());
+for (const b of document.querySelectorAll('.undo')) b.addEventListener('click', () => journal.undo());
+$('#land-biome').innerHTML = LAND_BIOMES.map(([v, l]) => `<option value="${v}">${l}</option>`).join('');
+$('#land-biome').value = localStorage.getItem('mapforge.landBiome') || 'grassland';
+$('#land-biome').addEventListener('change', (e) => {
+  localStorage.setItem('mapforge.landBiome', e.target.value);
+  setTool('raise');
+});
+$('#land-clear').addEventListener('click', () => { if (confirm('Remove all raised and sunk land?')) land.clear(); });
 window.addEventListener('keydown', (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key === 'z' && !e.target.closest('input,select,textarea')) {
     e.preventDefault();
-    terr.undo();
+    journal.undo();
   }
 });
 $('#terr-add').addEventListener('click', () => { terr.add(); setTool('paint'); });
