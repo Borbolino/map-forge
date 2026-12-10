@@ -6,9 +6,15 @@ import { demTile, demTileZoom } from './dem.js';
 import { biomeTile, lcTileZoom, B } from './landcover.js';
 import { elevationBands } from './style.js';
 import { hash } from './rng.js';
+import { LAND_BIOMES } from './land.js';
+
+const CUSTOM_BIOME = {
+  grassland: B.grassland, forest: B.forest, farmland: B.farmland, wetland: B.wetland,
+  barren: B.barren, ice: B.ice, settlement: B.settlement, mountain: 'mountain',
+};
 
 /** Rasterise the rendered polygons of some layers into a low-res mask. */
-function polygonMask(map, view, layerIds) {
+function polygonMask(map, view, layerIds, keep = () => true) {
   const ids = layerIds.filter((id) => map.getLayer(id));
   if (!ids.length) return null;
   const S = 0.5;
@@ -25,6 +31,7 @@ function polygonMask(map, view, layerIds) {
     g.closePath();
   };
   for (const f of map.queryRenderedFeatures({ layers: ids })) {
+    if (!keep(f)) continue;
     const geom = f.geometry;
     const polys = geom.type === 'Polygon' ? [geom.coordinates] : geom.type === 'MultiPolygon' ? geom.coordinates : [];
     for (const p of polys) {
@@ -68,8 +75,24 @@ export async function drawGlyphs(ctx, map, s, t, isStale = () => false) {
   const sea = map.getLayer('region-mask') && s.outside === 'sea';
   const water = polygonMask(map, view, ['water', ...(sea ? ['region-mask'] : [])]);
   const blocked = polygonMask(map, view, ['region-mask']);
-  const isWater = (x, y) => (water ? water(x, y) : false) || lc.at(x, y) === B.water;
+  const sunk = polygonMask(map, view, ['sunk-fill']);
+  // Raised land: one mask per biome painted by the user; it overrides the real data beneath.
+  const raised = LAND_BIOMES.map(([b]) => [b, polygonMask(map, view, ['land-fill'], (f) => f.properties.biome === b)])
+    .filter(([, m]) => m);
+  const custom = (x, y) => {
+    for (const [b, m] of raised) if (m(x, y)) return b;
+    return null;
+  };
+  const isWater = (x, y) => {
+    if (custom(x, y)) return false;
+    if (sunk && sunk(x, y)) return true;
+    return (water ? water(x, y) : false) || lc.at(x, y) === B.water;
+  };
   const free = (x, y) => !(blocked && blocked(x, y)) && !isWater(x, y);
+  const biomeAt = (x, y) => {
+    const c = custom(x, y);
+    return c ? CUSTOM_BIOME[c] : lc.at(x, y);
+  };
 
   const items = [];
   const ss = s.symbolSize;
@@ -79,12 +102,19 @@ export async function drawGlyphs(ctx, map, s, t, isStale = () => false) {
   if (s.mountains) {
     const sp = 25 * ss;
     scatter(view, sp, s.seed, 11, (x, y, r1, r2, r3) => {
-      const e = dem.at(x, y);
-      if (e === undefined || e < E.hill || !free(x, y)) return;
+      if (!free(x, y)) return;
       // The symbol's whole base must sit on land.
       if (!free(x - sp * 0.6, y) || !free(x + sp * 0.6, y) || !free(x, y - sp * 0.8)) return;
       // Leave gaps so ranges read as ranges, not a wall.
       if (hash(Math.round(x + view.ox), Math.round(y + view.oy), s.seed, 99) < 0.22) return;
+      // Raised land has no real elevation: its biome decides (only "Mountains" gets peaks).
+      const c = custom(x, y);
+      if (c) {
+        if (c === 'mountain') items.push({ type: 'mountain', x, y, size: sp * (0.85 + 0.5 * r3), snow: r2 > 0.75, r: r1 });
+        return;
+      }
+      const e = dem.at(x, y);
+      if (e === undefined || e < E.hill) return;
       const d = sp * 0.7;
       const n = [dem.at(x - d, y), dem.at(x + d, y), dem.at(x, y - d), dem.at(x, y + d), e].filter((v) => v !== undefined);
       const relief = Math.max(...n) - Math.min(...n);
@@ -101,13 +131,13 @@ export async function drawGlyphs(ctx, map, s, t, isStale = () => false) {
 
   const byBiome = (biome, spacing, salt, chance, make) =>
     scatter(view, spacing * ss, s.seed, salt, (x, y, r1, r2, r3) => {
-      if (r3 > chance || lc.at(x, y) !== biome || !free(x, y)) return;
+      if (r3 > chance || biomeAt(x, y) !== biome || !free(x, y)) return;
       items.push(make(x, y, r1, r2));
     });
 
   if (s.forestSymbols) {
     byBiome(B.forest, 9, 21, 0.92, (x, y, r1) => {
-      const e = s.mountains ? dem.at(x, y) : 0;
+      const e = s.mountains && !custom(x, y) ? dem.at(x, y) : 0;
       return { type: 'tree', x, y, size: 8 * ss * (0.8 + 0.4 * r1), conifer: (e ?? 0) > E.hill || r1 < 0.15 };
     });
   }

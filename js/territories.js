@@ -338,7 +338,8 @@ export function attachLasso(map, sketch, getMode, onLasso) {
     if (!pts) return;
     const ring = pts;
     pts = null;
-    draw();
+    // Resizing resets the backing store: some browsers otherwise keep showing the old preview.
+    sketch.width = sketch.width;
     if (cancel || ring.length < 3) return;
     onLasso(mode, ring.map((p) => {
       const ll = map.unproject(p);
